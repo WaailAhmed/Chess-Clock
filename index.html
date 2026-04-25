@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Pro Chess Clock</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&display=swap');
+        
+        body {
+            font-family: 'JetBrains+Mono', monospace;
+            overflow: hidden;
+            touch-action: none; /* Critical for mobile to prevent zooming/scrolling */
+            background-color: #09090b;
+        }
+
+        .timer-btn {
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+
+        .player-white {
+            background-color: #ffffff;
+            color: #f97316; /* orange-500 */
+        }
+
+        .player-black {
+            background-color: #18181b; /* zinc-900 */
+            color: #fb923c; /* orange-400 */
+        }
+
+        .active-white {
+            background-color: #fed7aa; /* orange-200 */
+            box-shadow: inset 0 0 100px rgba(249, 115, 22, 0.4);
+        }
+
+        .active-black {
+            background-color: #27272a; /* zinc-800 */
+            box-shadow: inset 0 0 100px rgba(251, 146, 60, 0.4);
+        }
+
+        .time-low {
+            color: #ef4444 !important; /* red-500 */
+            animation: pulse 1s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.8; }
+        }
+
+        .hidden-screen {
+            display: none !important;
+        }
+
+        /* Floating controls at the edge */
+        .floating-controls {
+            position: fixed;
+            top: 50%;
+            left: 0;
+            transform: translateY(-50%);
+            z-index: 100;
+            background: rgba(0,0,0,0.6);
+            backdrop-filter: blur(8px);
+            border-radius: 0 12px 12px 0;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            border: 1px solid rgba(255,255,255,0.1);
+            border-left: none;
+        }
+
+        /* Ready indicators for mobile start */
+        .ready-badge {
+            font-size: 0.75rem;
+            padding: 4px 8px;
+            border-radius: 9999px;
+            background: #f97316;
+            color: white;
+            font-weight: bold;
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+        .ready .ready-badge {
+            opacity: 1;
+        }
+    </style>
+</head>
+<body class="bg-zinc-950 text-white transition-colors duration-500">
+
+    <!-- SETUP SCREEN -->
+    <div id="setup-screen" class="fixed inset-0 z-[200] flex flex-col items-center justify-center p-6 bg-zinc-950">
+        <div class="max-w-2xl w-full">
+            <div class="flex justify-between items-center mb-8">
+                <h1 class="text-4xl font-bold text-orange-500">CHESS CLOCK</h1>
+                <button id="theme-toggle" class="p-2 rounded-full border border-zinc-700 hover:bg-zinc-800 transition-colors">
+                    🌓
+                </button>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+                <div class="space-y-3">
+                    <h3 class="text-xs uppercase tracking-widest text-zinc-500 font-bold">Bullet</h3>
+                    <button onclick="setPreset(60, 0)" class="w-full py-3 bg-zinc-900 border border-zinc-800 rounded-xl hover:border-orange-500 transition-all">1 min</button>
+                    <button onclick="setPreset(60, 1)" class="w-full py-3 bg-zinc-900 border border-zinc-800 rounded-xl hover:border-orange-500 transition-all">1 + 1</button>
+                    <button onclick="setPreset(120, 1)" class="w-full py-3 bg-zinc-900 border border-zinc-800 rounded-xl hover:border-orange-500 transition-all">2 + 1</button>
+                </div>
+                <div class="space-y-3">
+                    <h3 class="text-xs uppercase tracking-widest text-zinc-500 font-bold">Blitz</h3>
+                    <button onclick="setPreset(180, 0)" class="w-full py-3 bg-zinc-900 border border-zinc-800 rounded-xl hover:border-orange-500 transition-all">3 min</button>
+                    <button onclick="setPreset(180, 2)" class="w-full py-3 bg-zinc-900 border border-zinc-800 rounded-xl hover:border-orange-500 transition-all">3 + 2</button>
+                    <button onclick="setPreset(300, 0)" class="w-full py-3 bg-zinc-900 border border-zinc-800 rounded-xl hover:border-orange-500 transition-all">5 min</button>
+                </div>
+                <div class="space-y-3">
+                    <h3 class="text-xs uppercase tracking-widest text-zinc-500 font-bold">Rapid</h3>
+                    <button onclick="setPreset(600, 0)" class="w-full py-3 bg-zinc-900 border border-zinc-800 rounded-xl hover:border-orange-500 transition-all">10 min</button>
+                    <button onclick="setPreset(900, 10)" class="w-full py-3 bg-zinc-900 border border-zinc-800 rounded-xl hover:border-orange-500 transition-all">15 + 10</button>
+                    <button onclick="setPreset(1800, 0)" class="w-full py-3 bg-zinc-900 border border-zinc-800 rounded-xl hover:border-orange-500 transition-all">30 min</button>
+                </div>
+            </div>
+
+            <button onclick="toggleCustom()" class="w-full py-4 mb-4 bg-orange-600 hover:bg-orange-500 text-white font-bold rounded-xl transition-all uppercase tracking-widest">Custom Time</button>
+
+            <div id="custom-form" class="hidden-screen p-6 rounded-2xl bg-zinc-900 border border-zinc-800 space-y-4">
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="text-xs text-zinc-500 block mb-1">Hours</label>
+                        <input type="number" id="c-hours" value="0" min="0" class="w-full bg-zinc-800 p-2 rounded-lg text-orange-400 outline-none border border-transparent focus:border-orange-500">
+                    </div>
+                    <div>
+                        <label class="text-xs text-zinc-500 block mb-1">Minutes</label>
+                        <input type="number" id="c-mins" value="5" min="0" class="w-full bg-zinc-800 p-2 rounded-lg text-orange-400 outline-none border border-transparent focus:border-orange-500">
+                    </div>
+                    <div>
+                        <label class="text-xs text-zinc-500 block mb-1">Seconds</label>
+                        <input type="number" id="c-secs" value="0" min="0" class="w-full bg-zinc-800 p-2 rounded-lg text-orange-400 outline-none border border-transparent focus:border-orange-500">
+                    </div>
+                    <div>
+                        <label class="text-xs text-zinc-500 block mb-1">Increment (s)</label>
+                        <input type="number" id="c-inc" value="0" min="0" class="w-full bg-zinc-800 p-2 rounded-lg text-orange-400 outline-none border border-transparent focus:border-orange-500">
+                    </div>
+                </div>
+                <button onclick="applyCustom()" class="w-full py-3 bg-white text-black font-bold rounded-lg hover:bg-zinc-200 transition-all">START CUSTOM</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- CLOCK SCREEN -->
+    <div id="clock-screen" class="hidden-screen fixed inset-0 flex flex-col md:flex-row">
+        
+        <!-- Floating Controls -->
+        <div id="controls-bar" class="floating-controls">
+            <button onclick="resetClock()" class="p-2 text-white/70 hover:text-orange-500 transition-colors" title="Reset">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+            </button>
+            <button id="pause-btn" onclick="togglePause()" class="p-2 text-white/70 hover:text-orange-500 transition-colors" title="Pause/Play">
+                <svg id="pause-icon" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+            </button>
+        </div>
+
+        <!-- Player 2 (Black) -->
+        <div id="p2-area" class="player-black relative flex-1 flex flex-col items-center justify-center p-4 timer-btn cursor-pointer overflow-hidden rotate-180 md:rotate-0">
+            <div class="ready-badge">READY</div>
+            <div class="absolute top-4 left-4 text-xs font-bold tracking-tighter opacity-30">BLACK</div>
+            <div id="p2-time" class="text-[25vw] md:text-[18vw] font-bold leading-none tabular-nums">05:00</div>
+            <div id="p2-msg" class="text-4xl font-bold mt-4 uppercase tracking-widest hidden"></div>
+        </div>
+
+        <!-- Player 1 (White) -->
+        <div id="p1-area" class="player-white relative flex-1 flex flex-col items-center justify-center p-4 timer-btn cursor-pointer overflow-hidden">
+            <div class="ready-badge">READY</div>
+            <div class="absolute bottom-4 right-4 text-xs font-bold tracking-tighter opacity-30">WHITE</div>
+            <div id="p1-time" class="text-[25vw] md:text-[18vw] font-bold leading-none tabular-nums">05:00</div>
+            <div id="p1-msg" class="text-4xl font-bold mt-4 uppercase tracking-widest hidden"></div>
+        </div>
+    </div>
+
+    <!-- STARTING OVERLAY -->
+    <div id="start-overlay" class="hidden-screen fixed inset-0 z-[150] bg-black/95 flex flex-col items-center justify-center p-10 text-center pointer-events-none">
+        <div class="mb-8 p-6 border-2 border-orange-500 rounded-full animate-pulse">
+            <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#f97316" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="M2 12h2"/><path d="m4.93 19.07 1.41-1.41"/><path d="M12 20v2"/><path d="m19.07 19.07-1.41-1.41"/><path d="M22 12h-2"/><path d="m19.07 4.93-1.41 1.41"/><path d="M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Z"/></svg>
+        </div>
+        <h2 class="text-3xl font-bold mb-4">READY?</h2>
+        <p class="text-zinc-400 max-w-sm mb-6">Both players tap their screen side or Spacebar to start.</p>
+    </div>
+
+    <script>
+        let timerConfig = { initial: 300, increment: 0 };
+        let times = { p1: 300, p2: 300 };
+        let activePlayer = null;
+        let interval = null;
+        let isPaused = false;
+        let gameStarted = false;
+        let isDarkMode = true;
+        
+        // Multi-touch sequential ready state
+        let readyState = { p1: false, p2: false };
+
+        const screens = {
+            setup: document.getElementById('setup-screen'),
+            clock: document.getElementById('clock-screen'),
+            overlay: document.getElementById('start-overlay')
+        };
+        const displays = {
+            p1: document.getElementById('p1-time'),
+            p2: document.getElementById('p2-time'),
+            p1Area: document.getElementById('p1-area'),
+            p2Area: document.getElementById('p2-area'),
+            p1Msg: document.getElementById('p1-msg'),
+            p2Msg: document.getElementById('p2-msg')
+        };
+
+        function requestFullscreen() {
+            const doc = window.document;
+            const docEl = doc.documentElement;
+            const request = docEl.requestFullscreen || docEl.mozRequestFullScreen || docEl.webkitRequestFullScreen || docEl.msRequestFullscreen;
+            if (request) {
+                request.call(docEl).catch(err => {
+                    console.log("Fullscreen request failed");
+                });
+            }
+        }
+
+        document.getElementById('theme-toggle').addEventListener('click', () => {
+            isDarkMode = !isDarkMode;
+            document.body.classList.toggle('bg-zinc-950', isDarkMode);
+            document.body.classList.toggle('bg-zinc-100', !isDarkMode);
+            document.body.classList.toggle('text-white', isDarkMode);
+            document.body.classList.toggle('text-zinc-900', !isDarkMode);
+        });
+
+        function formatTime(seconds) {
+            if (seconds < 0) seconds = 0;
+            const h = Math.floor(seconds / 3600);
+            const m = Math.floor((seconds % 3600) / 60);
+            const s = Math.floor(seconds % 60);
+            const ms = Math.floor((seconds % 1) * 10);
+
+            let res = "";
+            if (h > 0) res += h.toString().padStart(2, '0') + ":";
+            res += m.toString().padStart(2, '0') + ":" + s.toString().padStart(2, '0');
+            
+            if (seconds < 10 && seconds > 0) {
+                res += "." + ms;
+            }
+            return res;
+        }
+
+        function setPreset(seconds, inc) {
+            timerConfig = { initial: seconds, increment: inc };
+            initGame();
+        }
+
+        function toggleCustom() {
+            document.getElementById('custom-form').classList.toggle('hidden-screen');
+        }
+
+        function applyCustom() {
+            const h = parseInt(document.getElementById('c-hours').value) || 0;
+            const m = parseInt(document.getElementById('c-mins').value) || 0;
+            const s = parseInt(document.getElementById('c-secs').value) || 0;
+            const inc = parseInt(document.getElementById('c-inc').value) || 0;
+            const total = (h * 3600) + (m * 60) + s;
+            if (total <= 0) return;
+            timerConfig = { initial: total, increment: inc };
+            initGame();
+        }
+
+        function initGame() {
+            times.p1 = timerConfig.initial;
+            times.p2 = timerConfig.initial;
+            activePlayer = null;
+            gameStarted = false;
+            isPaused = false;
+            readyState = { p1: false, p2: false };
+            
+            updateDisplay();
+            screens.setup.classList.add('hidden-screen');
+            screens.clock.classList.remove('hidden-screen');
+            screens.overlay.classList.remove('hidden-screen');
+
+            displays.p1Msg.classList.add('hidden');
+            displays.p2Msg.classList.add('hidden');
+            displays.p1Area.classList.remove('active-white', 'time-low', 'ready');
+            displays.p2Area.classList.remove('active-black', 'time-low', 'ready');
+        }
+
+        function updateDisplay() {
+            displays.p1.innerText = formatTime(times.p1);
+            displays.p2.innerText = formatTime(times.p2);
+            displays.p1.classList.toggle('time-low', times.p1 <= 20);
+            displays.p2.classList.toggle('time-low', times.p2 <= 20);
+        }
+
+        function tick() {
+            if (isPaused || !activePlayer) return;
+            const now = Date.now();
+            const delta = (now - lastTick) / 1000;
+            lastTick = now;
+
+            if (activePlayer === 1) {
+                times.p1 -= delta;
+                if (times.p1 <= 0) { times.p1 = 0; endGame(2); }
+            } else {
+                times.p2 -= delta;
+                if (times.p2 <= 0) { times.p2 = 0; endGame(1); }
+            }
+            updateDisplay();
+        }
+
+        let lastTick = 0;
+        function startTimer() {
+            lastTick = Date.now();
+            if (interval) clearInterval(interval);
+            interval = setInterval(tick, 50);
+        }
+
+        function switchPlayer(clickedPlayer) {
+            if (!gameStarted || isPaused) return;
+            if (activePlayer !== clickedPlayer) return;
+
+            if (activePlayer === 1) {
+                times.p1 += timerConfig.increment;
+                activePlayer = 2;
+                displays.p1Area.classList.remove('active-white');
+                displays.p2Area.classList.add('active-black');
+            } else {
+                times.p2 += timerConfig.increment;
+                activePlayer = 1;
+                displays.p2Area.classList.remove('active-black');
+                displays.p1Area.classList.add('active-white');
+            }
+            updateDisplay();
+            lastTick = Date.now();
+        }
+
+        function togglePause() {
+            if (!gameStarted) return;
+            isPaused = !isPaused;
+            const icon = document.getElementById('pause-icon');
+            if (isPaused) {
+                icon.innerHTML = '<path d="m5 3 14 9-14 9V3z"/>';
+            } else {
+                icon.innerHTML = '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>';
+                lastTick = Date.now();
+            }
+        }
+
+        function resetClock() {
+            clearInterval(interval);
+            screens.clock.classList.add('hidden-screen');
+            screens.setup.classList.remove('hidden-screen');
+            if (document.fullscreenElement) {
+                document.exitFullscreen().catch(() => {});
+            }
+        }
+
+        function endGame(winner) {
+            clearInterval(interval);
+            gameStarted = false;
+            if (winner === 1) {
+                displays.p1Msg.innerText = "GG";
+                displays.p2Msg.innerText = "YOU LOST";
+            } else {
+                displays.p2Msg.innerText = "GG";
+                displays.p1Msg.innerText = "YOU LOST";
+            }
+            displays.p1Msg.classList.remove('hidden');
+            displays.p2Msg.classList.remove('hidden');
+            displays.p1Area.classList.remove('active-white');
+            displays.p2Area.classList.remove('active-black');
+        }
+
+        function launchGame() {
+            requestFullscreen();
+            screens.overlay.classList.add('hidden-screen');
+            gameStarted = true;
+            activePlayer = 1;
+            displays.p1Area.classList.add('active-white');
+            displays.p1Area.classList.remove('ready');
+            displays.p2Area.classList.remove('ready');
+            startTimer();
+        }
+
+        const handleInteraction = (playerNum) => {
+            if (!gameStarted) {
+                readyState[`p${playerNum}`] = true;
+                displays[`p${playerNum}Area`].classList.add('ready');
+                if (readyState.p1 && readyState.p2) {
+                    launchGame();
+                }
+            } else {
+                switchPlayer(playerNum);
+            }
+        };
+
+        // Keyboard support (Spacebar)
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                e.preventDefault();
+                if (!gameStarted) {
+                    readyState.p1 = true;
+                    readyState.p2 = true;
+                    launchGame();
+                } else {
+                    switchPlayer(activePlayer);
+                }
+            }
+        });
+
+        // Touch events are preferred for instant response on mobile
+        displays.p1Area.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            handleInteraction(1);
+        });
+        displays.p2Area.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            handleInteraction(2);
+        });
+
+        // Mouse fallbacks
+        displays.p1Area.addEventListener('mousedown', (e) => {
+            if ('ontouchstart' in window) return;
+            handleInteraction(1);
+        });
+        displays.p2Area.addEventListener('mousedown', (e) => {
+            if ('ontouchstart' in window) return;
+            handleInteraction(2);
+        });
+
+    </script>
+</body>
+</html>
